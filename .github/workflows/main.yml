@@ -59,6 +59,13 @@ jobs:
           bash tools/build_linux_portable.sh build portable/aimp_discord_rpc.so
           cp build/host_test build/template_test portable/
           bash tests/run_linux_test.sh portable
+      - name: Check full RELRO (BIND_NOW + GNU_RELRO, asked for by distribution packagers)
+        run: |
+          for so in build/aimp_discord_rpc.so portable/aimp_discord_rpc.so; do
+            readelf -d "$so" | grep -q BIND_NOW && readelf -lW "$so" | grep -q GNU_RELRO ||
+              { echo "::error::$so lacks full RELRO"; exit 1; }
+            echo "$so: full RELRO"
+          done
       - uses: actions/upload-artifact@v6
         with:
           name: aimp_discord_rpc-linux-x86_64
@@ -106,14 +113,19 @@ jobs:
       - uses: actions/download-artifact@v7
         with:
           path: artifacts
-      - name: Build aimp_discord_rpc.aimppack
+      - name: Build aimp_discord_rpc.aimppack + the manual zips
         run: |
           python3 tools/make_aimppack.py \
             --x86 artifacts/aimp_discord_rpc-windows-x86/aimp_discord_rpc.dll \
             --x64 artifacts/aimp_discord_rpc-windows-x64/aimp_discord_rpc.dll \
             --linux artifacts/aimp_discord_rpc-linux-x86_64/aimp_discord_rpc.so \
-            --out aimp_discord_rpc.aimppack
+            --out aimp_discord_rpc.aimppack --zips release
       - uses: actions/upload-artifact@v6
         with:
           name: aimp_discord_rpc.aimppack
           path: aimp_discord_rpc.aimppack
+      # the three zips for manual installation (aimp_discord_rpc/ with the plugin + LICENSE.txt), to attach to a release
+      - uses: actions/upload-artifact@v6
+        with:
+          name: release-zips
+          path: release/*.zip
