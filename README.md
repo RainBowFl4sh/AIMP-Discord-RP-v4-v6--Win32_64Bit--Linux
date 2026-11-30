@@ -1,4 +1,4 @@
-# AIMP Discord Rich Presence 1.6.5 for AIMP 4, 5 and 6 (Windows x86 / x64 + Linux)
+# AIMP Discord Rich Presence 1.6.6 for AIMP 4, 5 and 6 (Windows x86 / x64 + Linux)
 
 Discord Rich Presence plugin for AIMP 4, 5 and 6 (AIMP 3 with limitations) with its own settings tab inside AIMP's preferences -
 on Windows **and** Linux, in English, German, Russian and Ukrainian, with a live preview, update check and
@@ -380,6 +380,9 @@ The full list of changes is in [CHANGELOG.md](CHANGELOG.md) (also in [Deutsch](l
 [Русский](langs/changelog.ru.md) and [Українська](langs/changelog.uk.md) - Russian and Ukrainian translated with AI)
 and on the plugin's *About* tab.
 
+**1.6.6** - `||` (texts that take turns) is a **button in the placeholder bar** too. Linux: built with **full RELRO** (`-z relro -z now`, asked for by package maintainers). The `.aimppack`
+and the manual zips now contain the MIT license (`LICENSE.txt`).
+
 **1.6.5** - The **next track's cover is prepared in advance** (AIMP's queue / playlist order), so Discord shows it
 right when the track starts; a slow cover source no longer holds up Discord's updates; no more wrong covers from
 Deezer (artist check); upper / lower case also for umlauts, Cyrillic and Greek (cover lookup, filters, rules).
@@ -478,6 +481,7 @@ tests/run_linux_test.sh build      # optional: cmake --build build --target host
 
 Result: `build/aimp_discord_rpc.so` - it needs at least the glibc version of the build machine. The released `.so`
 is built with `tools/build_linux_portable.sh build` instead (zig, `pip install ziglang`): it runs with glibc 2.17+.
+Both are linked with full RELRO (`-Wl,-z,relro -Wl,-z,now`); the GitHub Actions run checks it with `readelf`.
 
 **Windows DLLs on Linux (MinGW cross-compile):** `sudo apt install mingw-w64`, then
 
@@ -492,12 +496,14 @@ cmake --build build-win-x86
 python3 tools/make_aimppack.py --x86 <x86 dll> --x64 <x64 dll> --linux <so> --out aimp_discord_rpc.aimppack
 ```
 
-Layout: the x86 DLL in `aimp_discord_rpc/`, the x64 DLL in `aimp_discord_rpc/x64/`, the Linux `.so` in both folders
-and `aimp_discord_rpc.txt` with name / version / author. The translations (`langs/*.lng`) and the changelogs
+Layout: the x86 DLL in `aimp_discord_rpc/`, the x64 DLL in `aimp_discord_rpc/x64/`, the Linux `.so` in both folders,
+`aimp_discord_rpc.txt` with name / version / author and `LICENSE.txt` (from `LICENSE`, in `aimp_discord_rpc/` only).
+`--zips <folder>` also writes the three zips for manual installation (`aimp_discord_rpc/` with the plugin and
+`LICENSE.txt`); the GitHub Actions run attaches them as `release-zips`. The translations (`langs/*.lng`) and the changelogs
 (`CHANGELOG.md`, `langs/changelog.*.md`) are compiled into the plugin.
 
 **Publishing a release (for the update check):** the release title or tag must contain the version number
 (e.g. tag `v1.5.3`), and `aimp_discord_rpc.aimppack` must be attached (attach the three manual zips
 `aimp_discord_rpc-windows-x64.zip`, `aimp_discord_rpc-windows-x86.zip` and `aimp_discord_rpc-linux-x86_64.zip` as well,
-each containing the folder `aimp_discord_rpc/` with the plugin). The update check reads the newest release
+each containing the folder `aimp_discord_rpc/` with the plugin and `LICENSE.txt`, see `--zips`). The update check reads the newest release
 from `https://api.github.com/repos/RainBowFl4sh/AIMP-Discord-RP-v4-v6--Win32_64Bit--Linux/releases/latest`.

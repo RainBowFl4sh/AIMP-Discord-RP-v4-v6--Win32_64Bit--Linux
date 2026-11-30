@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds the Linux plugin so that it loads on (almost) every distribution: compiled with zig (pip install ziglang)
-# against glibc 2.17, libc++ linked in, only AIMPPluginGetHeader exported. This is the .so that is released.
+# against glibc 2.17, libc++ linked in, only AIMPPluginGetHeader exported, full RELRO (-z relro -z now, set explicitly
+# so it does not depend on the linker's default). This is the .so that is released.
 # (A normal "cmake --build" on Linux links against the glibc of the build machine, e.g. 2.39 on Ubuntu 24.04,
 #  and then does not load on older systems.)
 #
@@ -28,7 +29,7 @@ done
 
 python3 -m ziglang c++ -target x86_64-linux-gnu.2.17 -std=c++17 -Os -fno-exceptions -fno-rtti -fPIC -shared -fvisibility=hidden \
     -Wno-attributes -Wno-nullability-completeness -ffunction-sections -fdata-sections \
-    -Wl,--gc-sections -Wl,--version-script="$ROOT/src/exports.map" -s \
+    -Wl,--gc-sections -Wl,-z,relro -Wl,-z,now -Wl,--version-script="$ROOT/src/exports.map" -s \
     -I"$ROOT/sdk" -I"$ROOT/sdk/Helpers" -I"$ROOT/src" -I"$BUILD/generated" -I"$CAIRO_DIR" -I"$TMP/inc" \
     "$ROOT"/src/*.cpp "$ROOT/sdk/apiTypes.cpp" -L"$TMP/lib" -lcairo -o "$OUT" > "$TMP/log" 2>&1 ||
     { grep -v "nullability\|_Nonnull\|_Nullable\|^ *|\|^ *^\|In file included" "$TMP/log" | head -40; exit 1; }

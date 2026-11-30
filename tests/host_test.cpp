@@ -1151,6 +1151,34 @@ bool ClickPlaceholder(Core* core, int box, int group, int index) {
     return false;
 }
 
+// Clicks the last button of 'group' (in the lowest row that has buttons), e.g. "||" (1.6.6)
+bool ClickLastPlaceholder(Core* core, int box, int group) {
+    int seen = 0;
+    for (auto& get : core->ui.reg.all) {
+        Info i = get();
+        if (i.kind != mockui::Service::K("Paint") || !i.strs->count(AIMPUI_CONTROL_PROPID_HINT) || seen++ != box) continue;
+        if (!ClickInRow(i, get, 5, group)) return false;
+        for (int row = 3; row >= 0; --row) {   // buttons in a row: half the highlight changes along it
+            const int y = 26 + 5 + row * 25;
+            i = get();
+            i.mouse(3, -1, -1);
+            i = get();
+            int changes = 0;
+            for (int x = -3; x < 445; ++x) {
+                const int before = i.invalidated;
+                i.mouse(0, x, y);
+                if (get().invalidated != before) ++changes;
+                i = get();
+            }
+            i.mouse(3, -1, -1);
+            i = get();
+            if (changes >= 2) return ClickInRow(i, get, y, changes / 2 - 1);
+        }
+        return false;
+    }
+    return false;
+}
+
 void Cursor(Info& field, bool focused, int start) {
     (*field.ints)[AIMPUI_WINCONTROL_PROPID_FOCUSED] = focused ? 1 : 0;
     (*field.ints)[AIMPUI_BASEEDIT_PROPID_SELSTART] = start;
@@ -1292,6 +1320,16 @@ int TestSettingsPage(Core* core, bool uiOnly) {
     Cursor(details, false, 0);   // no field has the cursor now: the field clicked last, at its cursor
     if (!ClickPlaceholder(core, 0, 1, 0) || (*details.strs)[AIMPUI_BASEEDIT_PROPID_TEXT] != T("%status% by %artist% "))
         return Fail("placeholder button %status% into the field clicked last");
+    // 1.6.6: "||" (switch between texts) is a button too: spaces on both sides, the cursor after it
+    (*details.strs)[AIMPUI_BASEEDIT_PROPID_TEXT] = T("%title%");
+    Cursor(details, true, 7);
+    if (!ClickLastPlaceholder(core, 0, 1) || (*details.strs)[AIMPUI_BASEEDIT_PROPID_TEXT] != T("%title% || ") ||
+        (*details.ints)[AIMPUI_BASEEDIT_PROPID_SELSTART] != 11)
+        return Fail("placeholder button || after %title%");
+    if (!ClickPlaceholder(core, 0, 0, 1) || (*details.strs)[AIMPUI_BASEEDIT_PROPID_TEXT] != T("%title% || %artist% "))
+        return Fail("placeholder button %artist% after ||");
+    (*details.strs)[AIMPUI_BASEEDIT_PROPID_TEXT] = T("%status% by %artist% ");
+    printf("settings page: placeholder button || inserts \" || \"\n");
     printf("settings page: placeholder buttons insert at the text cursor\n");
 
     // the user edits the first line
@@ -1402,6 +1440,11 @@ int TestTemplateSets(Core* core) {
             return Fail("placeholder button %IF");
         if (!ClickPlaceholder(core, 1, 2, 2) || MemoText(core, 1) != T("x %IF(%samplerate%,,)"))
             return Fail("placeholder button inside a function");
+        SetMemo(core, 1, T("a"));   // 1.6.6: "||" in the Functions group
+        Cursor(memo, true, 1);
+        if (!ClickLastPlaceholder(core, 1, 4) || MemoText(core, 1) != T("a || ") ||
+            (*memo.ints)[AIMPUI_BASEEDIT_PROPID_SELSTART] != 5)
+            return Fail("placeholder button || on the Templates tab");
         SetMemo(core, 1, state);
         printf("templates: placeholder buttons (function, field inside it)\n");
     }

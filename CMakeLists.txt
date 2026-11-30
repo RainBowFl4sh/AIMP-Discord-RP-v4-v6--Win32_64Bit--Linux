@@ -98,7 +98,9 @@ else()
     target_compile_options(aimp_discord_rpc PRIVATE -fvisibility=hidden -Wno-attributes)
     # libstdc++ is linked statically so the plugin does not depend on the distribution's compiler version;
     # only AIMPPluginGetHeader is exported (not the C++ library). Released builds: tools/build_linux_portable.sh
+    # -z relro -z now: full RELRO (hardening, distribution package checks such as namcap ask for it)
     target_link_options(aimp_discord_rpc PRIVATE -static-libstdc++ -static-libgcc -Wl,--no-undefined
+        -Wl,-z,relro -Wl,-z,now
         "-Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/src/exports.map")
 endif()
 

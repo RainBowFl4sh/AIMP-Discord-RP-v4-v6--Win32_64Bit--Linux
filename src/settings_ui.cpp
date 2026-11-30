@@ -80,11 +80,13 @@ const PlaceholderGroup kTemplateGroups[] = {
                         L"%ext%", L"%filesize%", L"%filesizebytes%"}},
     {"Tpl.GroupTags", {L"%composer%", L"%lyricist%", L"%conductor%", L"%copyright%", L"%comment%", L"%mood%",
                        L"%isrc%", L"%key%", L"%bpm%", L"%rating%"}},
-    {"Tpl.GroupFuncs", {L"%IF(A,B,C)", L"%IFEqual(A,B,C,D)", L"%IFGreater(A,B,C,D)", L"%IFGreaterOrEqual(A,B,C,D)"}},
+    {"Tpl.GroupFuncs", {L"%IF(A,B,C)", L"%IFEqual(A,B,C,D)", L"%IFGreater(A,B,C,D)", L"%IFGreaterOrEqual(A,B,C,D)",
+                        L"||"}},
 };
 const PlaceholderGroup kDisplayGroups[] = {   // without advanced templates: only these
     {"Tpl.GroupTrack", {L"%title%", L"%artist%", L"%album%", L"%albumartist%", L"%year%", L"%genre%", L"%track%"}},
-    {"Tpl.GroupPlayback", {L"%status%", L"%pos%", L"%dur%", L"%percent%", L"%bar%", L"%playlist%", L"%next%"}},
+    {"Tpl.GroupPlayback", {L"%status%", L"%pos%", L"%dur%", L"%percent%", L"%bar%", L"%playlist%", L"%next%",
+                           L"||"}},
     {"Tpl.GroupFile", {L"%filename%", L"%ext%"}},
 };
 // the fields a placeholder can go into (the first one when none was clicked yet); links get no spaces
@@ -92,6 +94,11 @@ const int kDisplayTargets[] = {IDC_DETAILS, IDC_STATE, IDC_LARGETEXT, IDC_SMALLT
                                IDC_BTN1LABEL, IDC_BTN1URL, IDC_BTN2LABEL, IDC_BTN2URL};
 const int kTemplateTargets[] = {IDC_TPLDETAILS, IDC_TPLSTATE, IDC_TPLLARGETEXT, IDC_TPLSMALLTEXT};
 bool IsLinkField(int id) { return id == IDC_TITLELINKURL || id == IDC_BTN1URL || id == IDC_BTN2URL; }
+// "||" (switch between texts every RotateSeconds) only works in the four texts, not in links and button labels
+const wchar_t* const kRotate = L"||";
+bool RotatesText(int id) {
+    return id != IDC_TITLELINKURL && id != IDC_BTN1LABEL && id != IDC_BTN1URL && id != IDC_BTN2LABEL && id != IDC_BTN2URL;
+}
 const float kChipH = 20, kChipGap = 5, kChipPad = 14, kTabGap = 2;
 // the groups of a placeholder bar (SettingsPage::ChipBox)
 template <class Box, size_t N> Box ChipGroups(const PlaceholderGroup (&groups)[N]) {
@@ -677,7 +684,7 @@ float SettingsPage::LayoutChips(ChipBox& b) {
     for (const std::wstring& item : b.groups[(size_t)b.group].items) {
         Chip c;
         c.text = item;
-        c.w = std::min(b.width, MeasureChipText(c.text) + kChipPad);
+        c.w = std::min(b.width, std::max(MeasureChipText(c.text) + kChipPad, 2 * kChipH));   // "||" not too thin
         if (x > 0 && x + c.w > b.width) {
             x = 0;
             top += kChipH + kChipGap;
@@ -2024,7 +2031,9 @@ void SettingsPage::InsertPlaceholder(int box, const std::wstring& placeholder) {
     std::vector<int> targets;
     if (display) targets.assign(std::begin(kDisplayTargets), std::end(kDisplayTargets));
     else targets.assign(std::begin(kTemplateTargets), std::end(kTemplateTargets));
-    auto usable = [this](int id) {
+    const bool rotate = placeholder == kRotate;
+    auto usable = [this, rotate](int id) {
+        if (rotate && !RotatesText(id)) return false;
         INT32 enabled = 1;
         IAIMPUIControl* c = Item(id);
         return c && (FAILED(c->GetValueAsInt32(AIMPUI_CONTROL_PROPID_ENABLED, &enabled)) || enabled);
@@ -2056,6 +2065,15 @@ void SettingsPage::InsertPlaceholder(int box, const std::wstring& placeholder) {
     std::wstring insert = placeholder;
     size_t cursor;
     const size_t paren = placeholder.find(L'(');
+    if (rotate) {   // "a || b": always a space on both sides, the cursor after it (for the next text)
+        if (before && !iswspace(before)) insert = L" " + insert;
+        if (!iswspace(after)) insert += L" ";
+        SetText(target, text.substr(0, from) + insert + text.substr(to));
+        c->SetValueAsInt32(AIMPUI_BASEEDIT_PROPID_SELSTART, (INT32)(from + insert.size()));
+        c->SetValueAsInt32(AIMPUI_BASEEDIT_PROPID_SELLENGTH, 0);
+        OnControlChanged(target);
+        return;
+    }
     if (paren != std::wstring::npos) {   // %IF(A,B,C) -> %IF(,,) with the cursor in the brackets
         insert = placeholder.substr(0, paren + 1) +
                  std::wstring((size_t)std::count(placeholder.begin(), placeholder.end(), L','), L',') + L")";

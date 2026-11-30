@@ -1,5 +1,20 @@
 # Änderungen
 
+## 1.6.6
+
+### Neu
+- **`||` ist ein Knopf in der Platzhalter-Leiste** (Tab *Anzeige*: Gruppe „Wiedergabe“, Tab *Vorlagen*: Gruppe
+  „Funktionen“): Ein Klick fügt „ || “ am Textcursor ein, abwechselnde Texte („%artist% || %title%“) muss man also
+  nicht mehr von Hand tippen. Er landet nur in den Texten, nicht in Links oder Button-Beschriftungen (die wechselt
+  Discord nicht)
+
+### Geändert
+- **Linux: mit vollem RELRO gebaut** (Härtung, auf Wunsch von Paketbetreuern): Das Plugin wird jetzt ausdrücklich
+  mit `-z relro -z now` gelinkt – im veröffentlichten Build und im normalen `cmake`-Build – statt nur durch die
+  Voreinstellung des Linkers. Paketprüfungen wie namcap melden kein „lacks FULL RELRO“ mehr
+- **Die Pakete enthalten jetzt die MIT-Lizenz** (`LICENSE.txt`): im `.aimppack` (AIMP legt sie in den Plugin-Ordner)
+  und in den drei ZIPs für die Installation von Hand
+
 ## 1.6.5
 
 ### Neu

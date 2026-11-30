@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.6.6
+
+### New
+- **`||` is a button in the placeholder bar** (*Display* tab: group "Playback", *Templates* tab: group "Functions"):
+  a click inserts " || " at the text cursor, so texts that take turns ("%artist% || %title%") no longer have to be
+  typed. It only goes into the texts, not into links or button labels (Discord does not switch those)
+
+### Changed
+- **Linux: built with full RELRO** (hardening, requested by package maintainers): the plugin is now linked with
+  `-z relro -z now` on purpose - in the released build and in a normal `cmake` build - instead of only by the
+  default of the linker. Package checks such as namcap no longer report "lacks FULL RELRO"
+- **The packages now contain the MIT license** (`LICENSE.txt`): in the `.aimppack` (AIMP installs it into the plugin
+  folder) and in the three zips for manual installation
+
 ## 1.6.5
 
 ### New

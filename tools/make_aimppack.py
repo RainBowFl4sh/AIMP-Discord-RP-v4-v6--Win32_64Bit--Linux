@@ -5,6 +5,7 @@
         aimp_discord_rpc.dll        Windows 32-bit
         aimp_discord_rpc.so         Linux x86_64
         aimp_discord_rpc.txt        description in English and Russian (format of the AIMP add-on catalog)
+        LICENSE.txt                 the MIT license (../LICENSE, CRLF line ends)
         x64/
             aimp_discord_rpc.dll    Windows 64-bit
             aimp_discord_rpc.so     Linux x86_64 (copy)
@@ -14,9 +15,15 @@ The same file is also the archive for the AIMP add-on catalog (aimp_discord_rpc.
 <name>\\<name>.dll, <name>\\x64\\<name>.dll and a <name>.txt description in each folder, in Russian and English.
 
 AIMP for Windows picks the DLL matching its architecture (x86 at the root, x64 in the x64 folder) and ignores the
-.so files. The Linux layout is not documented by AIMP, so the .so is placed in both folders.
+.so files. The Linux layout is not documented by AIMP, so the .so is placed in both folders. LICENSE.txt does not
+depend on the platform, so (as the AIMP SDK describes for such files) it is in the plugin folder only, not in x64/.
+
+--zips <folder> also writes the three archives for manual installation, each with the folder aimp_discord_rpc/
+holding the plugin and LICENSE.txt: aimp_discord_rpc-windows-x86.zip, aimp_discord_rpc-windows-x64.zip and
+aimp_discord_rpc-linux-x86_64.zip (only with --linux).
 
 Usage: tools/make_aimppack.py --x86 <dll> --x64 <dll> [--linux <so>] [--out aimp_discord_rpc.aimppack] [--zip <catalog zip>]
+                              [--zips <folder>]
 """
 import argparse
 import os
@@ -71,6 +78,18 @@ def description(version):
     return ("\ufeff" + "\r\n".join(lines) + "\r\n").encode("utf-8")
 
 
+def license_text():
+    """../LICENSE (the MIT license) as LICENSE.txt: CRLF line ends, so that it reads well in Windows' Notepad."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    path = os.path.join(here, "..", "LICENSE")
+    if not os.path.isfile(path):
+        sys.exit("missing file: " + path)
+    with open(path, "rb") as f:
+        text = f.read().decode("utf-8")
+    lines = text.replace("\r\n", "\n").replace("\r", "\n").rstrip("\n").split("\n")
+    return ("\r\n".join(lines) + "\r\n").encode("utf-8")
+
+
 def read_version():
     here = os.path.dirname(os.path.abspath(__file__))
     with open(os.path.join(here, "..", "src", "version.h"), encoding="utf-8") as f:
@@ -85,6 +104,7 @@ def main():
     ap.add_argument("--linux", help="Linux x86_64 .so (optional)")
     ap.add_argument("--out", default=NAME + ".aimppack")
     ap.add_argument("--zip", help="also write the same archive as the AIMP add-on catalog zip (aimp_discord_rpc.zip)")
+    ap.add_argument("--zips", help="also write the three zips for manual installation into this folder")
     args = ap.parse_args()
 
     for path in filter(None, [args.x86, args.x64, args.linux]):
@@ -92,6 +112,7 @@ def main():
             sys.exit("missing file: " + path)
 
     info = description(read_version())
+    lic = license_text()
     entries = [
         (args.x86, f"{NAME}/{NAME}.dll"),
         (args.x64, f"{NAME}/x64/{NAME}.dll"),
@@ -106,13 +127,28 @@ def main():
             z.write(src, dst)
         z.writestr(f"{NAME}/{NAME}.txt", info)
         z.writestr(f"{NAME}/x64/{NAME}.txt", info)
+        z.writestr(f"{NAME}/LICENSE.txt", lic)
+    written = [args.out]
     if args.zip:
         import shutil
         shutil.copyfile(args.out, args.zip)
-    print("written", args.out)
-    with zipfile.ZipFile(args.out) as z:
-        for i in z.infolist():
-            print(f"  {i.file_size:>9}  {i.filename}")
+    if args.zips:
+        os.makedirs(args.zips, exist_ok=True)
+        manual = [("windows-x86", args.x86, "dll"), ("windows-x64", args.x64, "dll")]
+        if args.linux:
+            manual.append(("linux-x86_64", args.linux, "so"))
+        for platform, src, ext in manual:
+            out = os.path.join(args.zips, f"{NAME}-{platform}.zip")
+            with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+                z.writestr(f"{NAME}/", b"")
+                z.write(src, f"{NAME}/{NAME}.{ext}")
+                z.writestr(f"{NAME}/LICENSE.txt", lic)
+            written.append(out)
+    for out in written:
+        print("written", out)
+        with zipfile.ZipFile(out) as z:
+            for i in z.infolist():
+                print(f"  {i.file_size:>9}  {i.filename}")
 
 
 if __name__ == "__main__":
