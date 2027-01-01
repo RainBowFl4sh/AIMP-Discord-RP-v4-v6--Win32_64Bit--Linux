@@ -40,7 +40,7 @@ In the member list:
   - the file's own cover (tags of any format AIMP plays, or the folder image) is uploaded to **x0.at** (no account / key needed),
     catbox.moe or Imgur (Client-ID); every upload is checked, and if a host fails another one stands in
   - online lookup without upload: **Spotify** (free developer app), **Deezer**, **Apple Music / iTunes**, **Bandcamp**, **Discogs** (free token), **MusicBrainz + Cover Art Archive**
-  - artist check against every hit to avoid wrong covers; covers are cached on disk
+  - cover search understands Cyrillic transliteration and multiple artists (see [Cover sources](#cover-sources))
   - the cover of the track AIMP plays next (queue or playlist order) is prepared while the current one plays, so
     Discord shows it right when that track starts
 - AIMP logo as fallback if no cover is found
@@ -341,6 +341,14 @@ portable AIMP `AIMP\Profile\`. *Open folder* on the *Advanced* tab opens it. (Ve
 | Discogs | personal token | discogs.com/settings/developers |
 | MusicBrainz / Cover Art Archive | no | |
 
+Online search tries the original tags first. It can retry with the lead artist or transliterate Cyrillic and
+Latin spellings of artist names, track titles and releases. Artist order, case and separators such as
+`&`, commas, semicolons and `feat.` can differ. The text shown in Discord stays unchanged.
+
+When several results match, the album tag takes priority, including single titles with or without the
+"- Single" suffix. Without an album tag, a single named after the track wins a tie. Transliteration is
+approximate. Clear the cover cache on the *Cover art* tab to repeat a lookup for an existing cover.
+
 The presence looks the same for everyone: Discord loads the public cover URL itself.
 
 ## Notes
@@ -476,7 +484,7 @@ Result: `build/Release/aimp_discord_rpc.dll`
 ```
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build
-tests/run_linux_test.sh build      # optional: cmake --build build --target host_test first
+tests/run_linux_test.sh build      # optional: cmake --build build --target host_test template_test cover_test first
 ```
 
 Result: `build/aimp_discord_rpc.so` - it needs at least the glibc version of the build machine. The released `.so`

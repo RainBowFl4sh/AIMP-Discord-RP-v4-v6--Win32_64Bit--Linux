@@ -20,6 +20,9 @@ struct CoverResult {
     bool        cancelled = false;   // the lookup was stopped (web::SetCancel) before it could finish
 };
 
+// Search enabled catalogues only. No disk cache or local uploads.
+CoverResult LookupOnline(const TrackInfo& t, const Config& cfg);
+
 class CoverResolver {
 public:
     CoverResolver();

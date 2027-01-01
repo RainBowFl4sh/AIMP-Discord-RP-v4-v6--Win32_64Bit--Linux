@@ -50,6 +50,7 @@ add_library(aimp_discord_rpc SHARED
     src/template.cpp
     src/discord_ipc.cpp
     src/cover.cpp
+    src/cover_search.cpp
     src/jobs.cpp
     src/update.cpp
     src/web.cpp
@@ -115,6 +116,24 @@ if(WIN32)
     endif()
 else()
     target_link_libraries(template_test PRIVATE dl pthread)
+endif()
+
+# Offline provider fixtures using the real request builder and response selection.
+add_executable(cover_test EXCLUDE_FROM_ALL tests/cover_test.cpp src/cover_search.cpp src/util.cpp)
+target_include_directories(cover_test PRIVATE src)
+if(NOT MSVC)
+    target_compile_options(cover_test PRIVATE -fno-exceptions -fno-rtti)
+endif()
+if(WIN32)
+    target_compile_definitions(cover_test PRIVATE UNICODE _UNICODE NOMINMAX)
+    target_link_libraries(cover_test PRIVATE winhttp shlwapi ole32 user32)
+    if(MSVC)
+        target_compile_options(cover_test PRIVATE /utf-8)
+    elseif(MINGW)
+        target_link_options(cover_test PRIVATE -static -static-libgcc -static-libstdc++)
+    endif()
+else()
+    target_link_libraries(cover_test PRIVATE dl pthread)
 endif()
 
 # Mock AIMP host for tests/run_linux_test.sh and tests/run_wine_test.sh (not part of the plugin, not built by default)

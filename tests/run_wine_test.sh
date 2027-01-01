@@ -120,6 +120,10 @@ before=$(wc -l < "$TMP/frames.log")
 tail -n +$((before + 1)) "$TMP/frames.log" > "$TMP/rotate.frames"
 python3 "$HERE/check_rotation.py" "$TMP/rotate.frames" "$TMP/rotate.out" || exit 1
 
+# Cover matching and search cancellation with synthetic responses
+cp "$BUILD/cover_test.exe" "$TMP/"
+(cd "$TMP" && wine cover_test.exe) || exit 1
+
 # advanced placeholders (GitHub issue #4): templates unit test, then more fields and nested %IF... end to end
 cp "$BUILD/template_test.exe" "$TMP/"
 (cd "$TMP" && wine template_test.exe) || exit 1

@@ -107,6 +107,9 @@ AIMP_TEST_ROTATE=1 "$BUILD/host_test" "$BUILD/aimp_discord_rpc.so" > "$TMP/rotat
 tail -n +$((before + 1)) "$TMP/frames.log" > "$TMP/rotate.frames"
 python3 "$HERE/check_rotation.py" "$TMP/rotate.frames" "$TMP/rotate.out" || exit 1
 
+# Cover matching and search cancellation with synthetic responses
+"$BUILD/cover_test"
+
 # advanced placeholders (GitHub issue #4): templates unit test, then more fields and nested %IF... end to end -
 # once with AIMP's formatter (play count from AIMP's statistics), once without it (music library value)
 "$BUILD/template_test"
