@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Cover lookup now handles transliteration, multiple artists and different artwork for singles and albums.
+
 ## 1.6.6
 
 ### New

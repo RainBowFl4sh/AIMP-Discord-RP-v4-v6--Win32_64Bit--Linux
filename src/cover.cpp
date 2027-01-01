@@ -376,29 +376,6 @@ Bytes ToJpeg(const Bytes& in, int target) {
 Bytes ToJpeg(const Bytes&, int) { return Bytes(); }
 #endif
 
-// ---------------------------------------------------------------- generic helpers for the online sources
-
-std::string Quoteless(const std::wstring& s) {
-    std::wstring c = util::ReplaceAll(s, L"\"", L" ");
-    return util::ToUtf8(util::Trim(c));
-}
-std::wstring Enc(const std::string& s) { return util::FromUtf8(util::UrlEncode(s)); }
-
-using util::JsonAfter;
-using util::JsonNumber;
-std::string Norm(const std::string& s) {   // lower-case (also Ä, Cyrillic, ...), letters/digits only
-    std::wstring o;
-    for (wchar_t c : util::Lower(util::FromUtf8(s)))
-        if ((unsigned)c >= 0x80 || (c >= L'a' && c <= L'z') || (c >= L'0' && c <= L'9')) o += c;
-    return util::ToUtf8(o);
-}
-// guards against wrong covers: the artist of the hit must roughly match ours
-bool Plausible(const std::string& found, const std::string& wanted) {
-    if (wanted.empty()) return true;
-    std::string a = Norm(found), b = Norm(wanted);
-    if (a.empty() || b.empty()) return false;
-    return a.find(b) != std::string::npos || b.find(a) != std::string::npos;
-}
 std::string Https(std::string u) {
     if (u.rfind("http://", 0) == 0) u = "https://" + u.substr(7);
     return u;
@@ -420,41 +397,6 @@ std::string Multipart(const std::string& boundary, const std::vector<std::pair<s
     body.append(reinterpret_cast<const char*>(file.data()), file.size());
     body += "\r\n--" + boundary + "--\r\n";
     return body;
-}
-
-std::string Base64(const std::string& in) {
-    static const char* t = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    std::string o;
-    size_t i = 0;
-    for (; i + 2 < in.size(); i += 3) {
-        uint32_t v = ((uint8_t)in[i] << 16) | ((uint8_t)in[i + 1] << 8) | (uint8_t)in[i + 2];
-        o += t[v >> 18]; o += t[(v >> 12) & 63]; o += t[(v >> 6) & 63]; o += t[v & 63];
-    }
-    if (i + 1 == in.size()) {
-        uint32_t v = (uint8_t)in[i] << 16;
-        o += t[v >> 18]; o += t[(v >> 12) & 63]; o += "==";
-    } else if (i + 2 == in.size()) {
-        uint32_t v = ((uint8_t)in[i] << 16) | ((uint8_t)in[i + 1] << 8);
-        o += t[v >> 18]; o += t[(v >> 12) & 63]; o += t[(v >> 6) & 63]; o += '=';
-    }
-    return o;
-}
-
-struct Query {            // normalized track data used by all lookups
-    std::string artist;   // album artist if known
-    std::string trackArtist;
-    std::string album;
-    std::string title;
-};
-Query MakeQuery(const TrackInfo& t) {
-    Query q;
-    q.artist = Quoteless(t.albumArtist.empty() ? t.artist : t.albumArtist);
-    q.trackArtist = Quoteless(t.artist);
-    q.album = Quoteless(t.album);
-    q.title = Quoteless(t.title);
-    if (q.artist.empty()) q.artist = q.trackArtist;
-    if (q.trackArtist.empty()) q.trackArtist = q.artist;
-    return q;
 }
 
 // ---------------------------------------------------------------- upload hosts (local covers)
@@ -524,187 +466,6 @@ std::string ImgurUpload(const Bytes& image, const std::wstring& clientId) {
         return std::string();
     }
     return Https(util::JsonGetString(r.body, "link"));
-}
-
-// ---------------------------------------------------------------- Deezer (public API, no key)
-
-std::string DeezerQuery(const std::string& endpoint, const std::string& q, const std::string& artist) {
-    std::wstring url = L"https://api.deezer.com/search" + util::FromUtf8(endpoint) + L"?limit=1&q=" + Enc(q);
-    web::Response r = web::Request(L"GET", url, {}, std::string());
-    if (r.status != 200 || r.body.find("\"data\":[]") != std::string::npos) return std::string();
-    // like the other sources: the hit's artist must roughly match ours (Deezer's free search finds anything)
-    if (!Plausible(JsonAfter(r.body, "\"artist\"", "name"), artist)) {
-        util::Log(L"Deezer: hit by another artist (%ls) - not used",
-                  util::FromUtf8(JsonAfter(r.body, "\"artist\"", "name")).c_str());
-        return std::string();
-    }
-    std::string cover = util::JsonGetString(r.body, "cover_xl");
-    if (cover.empty()) cover = util::JsonGetString(r.body, "cover_big");
-    if (cover.find("/cover//") != std::string::npos) return std::string();  // Deezer's "no cover" placeholder
-    return cover;
-}
-
-std::string DeezerLookup(const Query& q) {
-    std::string url;
-    if (!q.album.empty() && !q.artist.empty())
-        url = DeezerQuery("/album", "artist:\"" + q.artist + "\" album:\"" + q.album + "\"", q.artist);
-    if (url.empty() && !q.title.empty() && !q.trackArtist.empty())
-        url = DeezerQuery("/track", "artist:\"" + q.trackArtist + "\" track:\"" + q.title + "\"", q.trackArtist);
-    if (url.empty() && !q.album.empty() && !q.artist.empty())
-        url = DeezerQuery("/album", q.artist + " " + q.album, q.artist);
-    return url;
-}
-
-// ---------------------------------------------------------------- iTunes / Apple Music (public API, no key)
-
-std::string ItunesQuery(const char* entity, const std::string& term, const std::string& artist) {
-    std::wstring url = L"https://itunes.apple.com/search?media=music&limit=1&entity=" + util::FromUtf8(entity) +
-                       L"&term=" + Enc(term);
-    web::Response r = web::Request(L"GET", url, {}, std::string());
-    if (r.status != 200) return std::string();
-    if (!Plausible(util::JsonGetString(r.body, "artistName"), artist)) return std::string();
-    std::string art = util::JsonGetString(r.body, "artworkUrl100");
-    size_t p = art.find("100x100");
-    if (p != std::string::npos) art.replace(p, 7, "600x600");
-    return art;
-}
-
-std::string ItunesLookup(const Query& q) {
-    std::string url;
-    if (!q.album.empty() && !q.artist.empty()) url = ItunesQuery("album", q.artist + " " + q.album, q.artist);
-    if (url.empty() && !q.title.empty() && !q.trackArtist.empty())
-        url = ItunesQuery("song", q.trackArtist + " " + q.title, q.trackArtist);
-    return url;
-}
-
-// ---------------------------------------------------------------- Bandcamp (public search endpoint, no key)
-
-std::string BandcampQuery(const char* filter, const std::string& text, const std::string& artist) {
-    std::string body = "{\"search_text\":\"" + util::JsonEscape(text) + "\",\"search_filter\":\"" + filter +
-                       "\",\"full_page\":false,\"fan_id\":null}";
-    web::Response r = web::Request(L"POST", L"https://bandcamp.com/api/bcsearch_public_api/1/autocomplete_elastic",
-                                   {L"Content-Type: application/json"}, body);
-    if (r.status != 200) return std::string();
-    if (!Plausible(util::JsonGetString(r.body, "band_name"), artist)) return std::string();
-    std::string img = util::JsonGetString(r.body, "img");          // ..._3.jpg (100px)
-    size_t us = img.rfind('_'), dot = img.rfind('.');
-    if (img.empty() || us == std::string::npos || dot == std::string::npos || dot < us) return std::string();
-    return Https(img.substr(0, us) + "_10" + img.substr(dot));     // _10 = full size
-}
-
-std::string BandcampLookup(const Query& q) {
-    std::string url;
-    if (!q.album.empty()) url = BandcampQuery("a", q.artist + " " + q.album, q.artist);
-    if (url.empty() && !q.title.empty()) url = BandcampQuery("t", q.trackArtist + " " + q.title, q.trackArtist);
-    return url;
-}
-
-// ---------------------------------------------------------------- MusicBrainz + Cover Art Archive (no key)
-
-// a phrase in MusicBrainz' (Lucene) search: '"' is removed already (Quoteless), a '\\' would escape the closing quote
-std::string Phrase(const std::string& s) { return "\"" + util::ToUtf8(util::ReplaceAll(util::FromUtf8(s), L"\\", L"\\\\")) + "\""; }
-
-std::string MusicBrainzLookup(const Query& q) {
-    if (q.artist.empty() || (q.album.empty() && q.title.empty())) return std::string();
-    std::string lucene;
-    std::wstring url;
-    if (!q.album.empty()) {
-        lucene = "releasegroup:" + Phrase(q.album) + " AND artist:" + Phrase(q.artist);
-        url = L"https://musicbrainz.org/ws/2/release-group/?fmt=json&limit=1&query=" + Enc(lucene);
-    } else {
-        lucene = "recording:" + Phrase(q.title) + " AND artist:" + Phrase(q.trackArtist);
-        url = L"https://musicbrainz.org/ws/2/recording/?fmt=json&limit=1&query=" + Enc(lucene);
-    }
-    web::Response r = web::Request(L"GET", url, {L"Accept: application/json"}, std::string());
-    if (r.status != 200 || JsonNumber(r.body, "score") < 90) return std::string();
-
-    std::string caa;
-    if (!q.album.empty()) {
-        std::string id = JsonAfter(r.body, "\"release-groups\"", "id");
-        if (!id.empty()) caa = "https://coverartarchive.org/release-group/" + id;
-    } else {
-        std::string id = JsonAfter(r.body, "\"releases\"", "id");
-        if (!id.empty()) caa = "https://coverartarchive.org/release/" + id;
-    }
-    if (caa.empty()) return std::string();
-    web::Response c = web::Request(L"GET", util::FromUtf8(caa), {L"Accept: application/json"}, std::string());
-    if (c.status != 200) return std::string();
-    std::string img = JsonAfter(c.body, "\"thumbnails\"", "500");
-    if (img.empty()) img = JsonAfter(c.body, "\"thumbnails\"", "large");
-    return Https(img);
-}
-
-// ---------------------------------------------------------------- Discogs (personal access token)
-
-std::string DiscogsLookup(const Query& q, const std::wstring& token) {
-    if (token.empty() || q.artist.empty()) return std::string();
-    std::wstring url = L"https://api.discogs.com/database/search?type=release&per_page=1&artist=" + Enc(q.artist);
-    if (!q.album.empty()) url += L"&release_title=" + Enc(q.album);
-    else if (!q.title.empty()) url += L"&track=" + Enc(q.title);
-    else return std::string();
-    url += L"&token=" + Enc(util::ToUtf8(token));
-    web::Response r = web::Request(L"GET", url, {}, std::string());
-    if (r.status != 200) {
-        if (r.status) util::Log(L"Discogs lookup failed (HTTP %d)", r.status);
-        return std::string();
-    }
-    if (!Plausible(util::JsonGetString(r.body, "title"), q.artist)) return std::string();  // "Artist - Album"
-    std::string img = util::JsonGetString(r.body, "cover_image");
-    if (img.find("spacer.gif") != std::string::npos) return std::string();
-    return Https(img);
-}
-
-// ---------------------------------------------------------------- Spotify (client credentials)
-
-std::mutex   g_spMu;
-std::string  g_spToken;
-std::wstring g_spFor;
-uint64_t     g_spExpires = 0;
-
-std::string SpotifyToken(const std::wstring& id, const std::wstring& secret, bool forceNew) {
-    std::lock_guard<std::mutex> lk(g_spMu);
-    std::wstring who = id + L":" + secret;
-    if (!forceNew && !g_spToken.empty() && g_spFor == who && util::TickMs() < g_spExpires) return g_spToken;
-    g_spToken.clear();
-    web::Response r = web::Request(L"POST", L"https://accounts.spotify.com/api/token",
-                                   {L"Authorization: Basic " + util::FromUtf8(Base64(util::ToUtf8(who))),
-                                    L"Content-Type: application/x-www-form-urlencoded"},
-                                   "grant_type=client_credentials");
-    if (r.status != 200) {
-        util::Log(L"Spotify token request failed (HTTP %d)", r.status);
-        return std::string();
-    }
-    g_spToken = util::JsonGetString(r.body, "access_token");
-    long long sec = JsonNumber(r.body, "expires_in");
-    g_spExpires = util::TickMs() + (uint64_t)((sec > 120 ? sec - 60 : 3000) * 1000);
-    g_spFor = who;
-    return g_spToken;
-}
-
-std::string SpotifySearch(const std::wstring& id, const std::wstring& secret, const char* type, const std::string& q,
-                          const std::string& artist) {
-    std::wstring url = L"https://api.spotify.com/v1/search?limit=1&type=" + util::FromUtf8(type) + L"&q=" + Enc(q);
-    for (int attempt = 0; attempt < 2; ++attempt) {
-        std::string token = SpotifyToken(id, secret, attempt > 0);
-        if (token.empty()) return std::string();
-        web::Response r = web::Request(L"GET", url, {L"Authorization: Bearer " + util::FromUtf8(token)}, std::string());
-        if (r.status == 401) continue;  // expired token -> fetch a new one once
-        if (r.status != 200) return std::string();
-        if (!Plausible(JsonAfter(r.body, "\"artists\"", "name"), artist)) return std::string();
-        return JsonAfter(r.body, "\"images\"", "url");    // first image = largest (640 px)
-    }
-    return std::string();
-}
-
-std::string SpotifyLookup(const Query& q, const Config& cfg) {
-    if (cfg.spotifyId.empty() || cfg.spotifySecret.empty()) return std::string();
-    std::string url;
-    if (!q.album.empty() && !q.artist.empty())
-        url = SpotifySearch(cfg.spotifyId, cfg.spotifySecret, "album", "album:" + q.album + " artist:" + q.artist, q.artist);
-    if (url.empty() && !q.title.empty() && !q.trackArtist.empty())
-        url = SpotifySearch(cfg.spotifyId, cfg.spotifySecret, "track", "track:" + q.title + " artist:" + q.trackArtist,
-                            q.trackArtist);
-    return url;
 }
 
 // ---------------------------------------------------------------- cache key
@@ -883,7 +644,6 @@ CoverResult CoverResolver::Resolve(const TrackInfo& t, const Config& cfg, bool v
     }
 
     CoverResult res;
-    const Query q = MakeQuery(t);
 
     // a) local cover (tags / folder) -> public upload host
     auto uploadLocal = [&]() -> CoverResult {
@@ -934,30 +694,8 @@ CoverResult CoverResolver::Resolve(const TrackInfo& t, const Config& cfg, bool v
         return r;
     };
 
-    // b) public lookups - first hit wins
-    auto lookupOnline = [&]() -> CoverResult {
-        struct Src { bool on; const char* name; std::function<std::string()> fn; };
-        const Src sources[] = {
-            {cfg.srcSpotify,     "Spotify",     [&] { return SpotifyLookup(q, cfg); }},
-            {cfg.srcDeezer,      "Deezer",      [&] { return DeezerLookup(q); }},
-            {cfg.srcItunes,      "iTunes",      [&] { return ItunesLookup(q); }},
-            {cfg.srcBandcamp,    "Bandcamp",    [&] { return BandcampLookup(q); }},
-            {cfg.srcDiscogs,     "Discogs",     [&] { return DiscogsLookup(q, cfg.discogsToken); }},
-            {cfg.srcMusicBrainz, "MusicBrainz", [&] { return MusicBrainzLookup(q); }},
-        };
-        for (const Src& s : sources) {
-            if (!s.on || web::Cancelled()) continue;
-            std::string u = s.fn();
-            if (!u.empty() && u.size() <= 256) {
-                util::Log(L"Cover found on %ls", util::FromUtf8(s.name).c_str());
-                return CoverResult{u, s.name};
-            }
-        }
-        return CoverResult();
-    };
-
     if (cfg.preferLocal) res = uploadLocal();
-    if (res.url.empty()) res = lookupOnline();
+    if (res.url.empty()) res = LookupOnline(t, cfg);
     if (res.url.empty() && !cfg.preferLocal) res = uploadLocal();
     if (res.url.size() > 256) res.url.clear();  // Discord limit for image keys / URLs
 

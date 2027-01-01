@@ -50,14 +50,14 @@ jobs:
       - name: Build
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-          cmake --build build --target aimp_discord_rpc host_test template_test -j
+          cmake --build build --target aimp_discord_rpc host_test template_test cover_test -j
       - name: Test (mock AIMP host + fake Discord + fake web)
         run: bash tests/run_linux_test.sh build previews-linux
       - name: Portable build (glibc 2.17, the one that is released) + test
         run: |
           pip install ziglang
           bash tools/build_linux_portable.sh build portable/aimp_discord_rpc.so
-          cp build/host_test build/template_test portable/
+          cp build/host_test build/template_test build/cover_test portable/
           bash tests/run_linux_test.sh portable
       - name: Check full RELRO (BIND_NOW + GNU_RELRO, asked for by distribution packagers)
         run: |
@@ -92,7 +92,7 @@ jobs:
         run: |
           for arch in x64 x86; do
             cmake -S . -B build-$arch -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-$arch.cmake -DCMAKE_BUILD_TYPE=Release
-            cmake --build build-$arch --target aimp_discord_rpc host_test template_test -j
+            cmake --build build-$arch --target aimp_discord_rpc host_test template_test cover_test -j
           done
       - name: Test x64 under Wine
         run: bash tests/run_wine_test.sh build-x64 previews-wine-x64

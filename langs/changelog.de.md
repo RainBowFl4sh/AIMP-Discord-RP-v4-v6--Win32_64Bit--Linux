@@ -1,5 +1,9 @@
 # Änderungen
 
+## Noch nicht veröffentlicht
+
+- Die Coversuche berücksichtigt Umschriften, mehrere Interpreten und unterschiedliche Cover für Singles und Alben.
+
 ## 1.6.6
 
 ### Neu
